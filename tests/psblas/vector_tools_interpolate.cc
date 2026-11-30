@@ -63,7 +63,8 @@ namespace
     {}
 
     double
-    value(const Point<dim> &point, const unsigned int component = 0) const override
+    value(const Point<dim>  &point,
+          const unsigned int component = 0) const override
     {
       double result = 1.0 + 2.0 * component;
       for (unsigned int d = 0; d < dim; ++d)
@@ -78,14 +79,14 @@ namespace
   template <int dim, typename VectorType>
   void
   check_values(const DoFHandler<dim> &dofs,
-               const MappingQ1<dim> &mapping,
-               const Profile<dim>   &profile,
-               const VectorType     &ghosted,
-               const bool            masked = false)
+               const MappingQ1<dim>  &mapping,
+               const Profile<dim>    &profile,
+               const VectorType      &ghosted,
+               const bool             masked = false)
   {
-    const auto &fe = dofs.get_fe();
+    const auto                          &fe = dofs.get_fe();
     std::vector<types::global_dof_index> indices(fe.n_dofs_per_cell());
-    double                              error = 0.0;
+    double                               error = 0.0;
     for (const auto &cell : dofs.active_cell_iterators())
       if (cell->is_locally_owned())
         {
@@ -93,15 +94,16 @@ namespace
           for (unsigned int i = 0; i < indices.size(); ++i)
             {
               const auto component = fe.system_to_component_index(i).first;
-              const auto point = mapping.transform_unit_to_real_cell(
-                cell, fe.unit_support_point(i));
-              const double expected =
-                masked && component == dim ? sentinel :
-                                               profile.value(point, component);
-              const double actual = ghosted(indices[i]);
-              error = std::isfinite(actual) ?
-                        std::max(error, std::abs(actual - expected)) :
-                        std::numeric_limits<double>::infinity();
+              const auto point =
+                mapping.transform_unit_to_real_cell(cell,
+                                                    fe.unit_support_point(i));
+              const double expected = masked && component == dim ?
+                                        sentinel :
+                                        profile.value(point, component);
+              const double actual   = ghosted(indices[i]);
+              error                 = std::isfinite(actual) ?
+                                        std::max(error, std::abs(actual - expected)) :
+                                        std::numeric_limits<double>::infinity();
             }
         }
     AssertThrow(Utilities::MPI::max(
@@ -114,14 +116,14 @@ namespace
   template <int dim, typename VectorType>
   void
   check_interpolation(const DoFHandler<dim> &dofs,
-                      VectorType           &values,
-                      VectorType           &ghosted)
+                      VectorType            &values,
+                      VectorType            &ghosted)
   {
     const MappingQ1<dim>             mapping;
     const hp::MappingCollection<dim> mappings(mapping);
-    const unsigned int              n_components = dofs.get_fe().n_components();
-    const Profile<dim>              profile(n_components);
-    const auto check_result = [&](const bool masked = false) {
+    const unsigned int n_components = dofs.get_fe().n_components();
+    const Profile<dim> profile(n_components);
+    const auto         check_result = [&](const bool masked = false) {
       ghosted = values;
       ghosted.update_ghost_values();
       check_values(dofs, mapping, profile, ghosted, masked);
@@ -153,8 +155,10 @@ namespace
     const std::map<types::material_id, const Function<dim> *> functions = {
       {0, &profile}, {1, &profile}};
     values = sentinel;
-    VectorTools::interpolate_based_on_material_id(
-      mapping, dofs, functions, values);
+    VectorTools::interpolate_based_on_material_id(mapping,
+                                                  dofs,
+                                                  functions,
+                                                  values);
     check_result();
 
     // Transfer from a separate ghosted source into the owned destination.
@@ -171,10 +175,12 @@ namespace
     std::vector<DataComponentInterpretation::DataComponentInterpretation>
       interpretation(n_components,
                      DataComponentInterpretation::component_is_part_of_vector);
-    names.back() = n_components == 1 ? "scalar" : "pressure";
+    names.back()          = n_components == 1 ? "scalar" : "pressure";
     interpretation.back() = DataComponentInterpretation::component_is_scalar;
-    data.add_data_vector(
-      ghosted, names, DataOut<dim>::type_dof_data, interpretation);
+    data.add_data_vector(ghosted,
+                         names,
+                         DataOut<dim>::type_dof_data,
+                         interpretation);
     data.build_patches(mapping, 2);
     std::ostringstream output;
     data.write_vtu(output);
@@ -198,20 +204,20 @@ namespace
       serial.refine_global(1);
     for (const auto &cell : serial.active_cell_iterators())
       {
-        cell->set_subdomain_id(
-          empty_rank ? n_processes - 1 :
-                       cell->active_cell_index() * n_processes /
-                         serial.n_active_cells());
+        cell->set_subdomain_id(empty_rank ?
+                                 n_processes - 1 :
+                                 cell->active_cell_index() * n_processes /
+                                   serial.n_active_cells());
         cell->set_material_id(cell->active_cell_index() % 2);
       }
 
     parallel::fullydistributed::Triangulation<dim> triangulation(communicator);
     triangulation.create_triangulation(
-      TriangulationDescription::Utilities::create_description_from_triangulation(
-        serial, communicator));
+      TriangulationDescription::Utilities::
+        create_description_from_triangulation(serial, communicator));
 
     {
-      const FE_Q<dim>  fe(1);
+      const FE_Q<dim> fe(1);
       DoFHandler<dim> dofs(triangulation);
       dofs.distribute_dofs(fe);
       const auto owned    = dofs.locally_owned_dofs();
@@ -233,8 +239,9 @@ namespace
       std::vector<unsigned int> component_blocks(dim + 1, 0);
       component_blocks.back() = 1;
       DoFRenumbering::component_wise(dofs, component_blocks);
-      const auto count = DoFTools::count_dofs_per_fe_block(dofs, component_blocks);
-      const auto owned = dofs.locally_owned_dofs();
+      const auto count =
+        DoFTools::count_dofs_per_fe_block(dofs, component_blocks);
+      const auto owned    = dofs.locally_owned_dofs();
       const auto relevant = DoFTools::extract_locally_relevant_dofs(dofs);
       const std::vector<IndexSet> owned_blocks = {
         owned.get_view(0, count[0]),
@@ -245,8 +252,9 @@ namespace
       if (empty_rank && rank + 1 < n_processes)
         AssertThrow(owned.n_elements() == 0, ExcInternalError());
       PSCToolkitWrappers::BlockVector values(owned_blocks, communicator);
-      PSCToolkitWrappers::BlockVector ghosted(
-        owned_blocks, relevant_blocks, communicator);
+      PSCToolkitWrappers::BlockVector ghosted(owned_blocks,
+                                              relevant_blocks,
+                                              communicator);
       check_interpolation(dofs, values, ghosted);
       if (rank == 0)
         deallog << dim << "d " << (empty_rank ? "empty-rank" : "distributed")

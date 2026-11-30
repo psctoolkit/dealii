@@ -918,7 +918,7 @@ namespace PSCToolkitWrappers
         // already in update state, so their pending contributions are kept.
         psb_c_l_t dummy_index = 0;
         psb_c_d_t dummy_value = 0.;
-        ierr                = psb_c_dgeins_options(0,
+        ierr                  = psb_c_dgeins_options(0,
                                     &dummy_index,
                                     &dummy_value,
                                     psblas_vector,

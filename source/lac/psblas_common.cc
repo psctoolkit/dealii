@@ -36,8 +36,9 @@ namespace PSCToolkitWrappers
           const int duplicate_error =
             MPI_Comm_dup(input_communicator, &communicator);
           AssertThrowMPI(duplicate_error);
-          const MPI_Fint fortran_communicator = MPI_Comm_c2f(communicator);
-          const psb_c_i_t  converted = static_cast<psb_c_i_t>(fortran_communicator);
+          const MPI_Fint  fortran_communicator = MPI_Comm_c2f(communicator);
+          const psb_c_i_t converted =
+            static_cast<psb_c_i_t>(fortran_communicator);
           AssertIntegerConversion(converted, fortran_communicator);
           // PSBLAS caches rank and size by the last Fortran communicator
           // handle. MPI may reuse a released subgroup's handle for a different

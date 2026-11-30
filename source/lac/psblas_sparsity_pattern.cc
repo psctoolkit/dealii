@@ -44,7 +44,8 @@ namespace PSCToolkitWrappers
     const std::vector<types::global_dof_index> &indexes =
       index_set.get_index_vector();
 
-    psb_c_i_t number_of_local_indexes = indexes.size(); // Number of local indexes
+    psb_c_i_t number_of_local_indexes =
+      indexes.size(); // Number of local indexes
     // Copy the indexes into a psb_c_l_t vector
     std::vector<psb_c_l_t> vl(std::max<std::size_t>(1, indexes.size()));
     for (psb_c_i_t i = 0; i < number_of_local_indexes; ++i)

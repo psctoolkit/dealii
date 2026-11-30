@@ -119,7 +119,8 @@ namespace PSCToolkitWrappers
     const std::vector<types::global_dof_index> &indexes =
       index_set.get_index_vector();
 
-    psb_c_i_t number_of_local_indexes = indexes.size(); // Number of local indexes
+    psb_c_i_t number_of_local_indexes =
+      indexes.size(); // Number of local indexes
 
     // Copy the indexes into an array called vl
     std::vector<psb_c_l_t> vl(std::max<std::size_t>(1, indexes.size()));
@@ -640,7 +641,7 @@ namespace PSCToolkitWrappers
       return {0, 0};
 
     std::vector<psb_c_l_t> local_indices(local_size());
-    int                  err = psb_c_cd_get_global_indices(local_indices.data(),
+    int err = psb_c_cd_get_global_indices(local_indices.data(),
                                           local_size(),
                                           true /*only owned indices*/,
                                           psblas_descriptor.get());
@@ -735,7 +736,7 @@ namespace PSCToolkitWrappers
         Assert(row_partition.is_element(i),
                ExcMessage("The requested row is not locally owned."));
         psb_c_i_t count = 0;
-        int     err   = psb_c_dspget_coo(psblas_sparse_matrix,
+        int       err   = psb_c_dspget_coo(psblas_sparse_matrix,
                                    psblas_descriptor.get(),
                                    psblas_column_descriptor.get(),
                                    0,
@@ -836,7 +837,7 @@ namespace PSCToolkitWrappers
 
     // Get the number of indices.
     const unsigned int n_indices = indices.size();
-    psb_c_i_t            nz = n_indices * n_indices; // Number of non-zero entries
+    psb_c_i_t          nz = n_indices * n_indices; // Number of non-zero entries
 
     // Fill the arrays with row indices, column indices, and values
     std::vector<psb_c_l_t> irw(nz);
@@ -887,7 +888,7 @@ namespace PSCToolkitWrappers
 
     psb_c_l_t irw  = i;
     psb_c_l_t icl  = j;
-    int     info = psb_c_dspins(1 /*nz*/,
+    int       info = psb_c_dspins(1 /*nz*/,
                             &irw,
                             &icl,
                             &value,

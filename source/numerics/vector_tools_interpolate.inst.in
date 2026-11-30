@@ -152,9 +152,8 @@ for (VEC : PSCTOOLKIT_VECTOR_TYPES; deal_II_dimension : DIMENSIONS)
       interpolate_based_on_material_id(
         const Mapping<deal_II_dimension, deal_II_dimension> &,
         const DoFHandler<deal_II_dimension, deal_II_dimension> &,
-        const std::map<
-          types::material_id,
-          const Function<deal_II_dimension, VEC::value_type> *> &,
+        const std::map<types::material_id,
+                       const Function<deal_II_dimension, VEC::value_type> *> &,
         VEC &,
         const ComponentMask &);
     \}

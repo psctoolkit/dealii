@@ -11,11 +11,10 @@
 // -----------------------------------------------------------------------------
 
 // Define the solver template before the native vector's swap overload.
-#include <deal.II/lac/solver_minres.h>
-
 #include <deal.II/lac/precondition.h>
 #include <deal.II/lac/psblas_sparse_matrix.h>
 #include <deal.II/lac/psblas_vector.h>
+#include <deal.II/lac/solver_minres.h>
 
 #include "../tests.h"
 
