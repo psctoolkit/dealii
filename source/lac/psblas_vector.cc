@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #ifdef DEAL_II_WITH_PSBLAS
 #  include <psb_base_cbind.h>
@@ -51,6 +52,52 @@ namespace PSCToolkitWrappers
 
     this->operator=(v);
   }
+
+
+
+  Vector::Vector(Vector &&v) noexcept
+    : ReadVector<double>(std::move(v))
+    , psblas_vector(std::exchange(v.psblas_vector, nullptr))
+    , psblas_context(
+        std::exchange(v.psblas_context, InitFinalize::get_psblas_context()))
+    , psblas_descriptor(std::move(v.psblas_descriptor))
+    , communicator(std::exchange(v.communicator, MPI_COMM_NULL))
+    , owned_elements(std::move(v.owned_elements))
+    , ghost_indices(std::move(v.ghost_indices))
+    , ghosted(std::exchange(v.ghosted, false))
+    , state(std::exchange(v.state, internal::State::Default))
+    , last_action(std::exchange(v.last_action, VectorOperation::unknown))
+    , remote_entries_pending(std::exchange(v.remote_entries_pending, false))
+  {}
+
+
+
+  Vector &
+  Vector::operator=(Vector &&v) noexcept
+  {
+    if (this == &v)
+      return *this;
+
+    // Free the native storage while the descriptor it was allocated with is
+    // still alive.
+    release_vector();
+
+    ReadVector<double>::operator=(std::move(v));
+    psblas_vector = std::exchange(v.psblas_vector, nullptr);
+    psblas_context =
+      std::exchange(v.psblas_context, InitFinalize::get_psblas_context());
+    psblas_descriptor = std::move(v.psblas_descriptor);
+    communicator      = std::exchange(v.communicator, MPI_COMM_NULL);
+    owned_elements    = std::move(v.owned_elements);
+    ghost_indices     = std::move(v.ghost_indices);
+    ghosted           = std::exchange(v.ghosted, false);
+    state             = std::exchange(v.state, internal::State::Default);
+    last_action       = std::exchange(v.last_action, VectorOperation::unknown);
+    remote_entries_pending = std::exchange(v.remote_entries_pending, false);
+
+    return *this;
+  }
+
 
 
   Vector::~Vector()

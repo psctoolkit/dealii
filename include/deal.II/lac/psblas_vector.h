@@ -263,6 +263,12 @@ namespace PSCToolkitWrappers
     Vector(const Vector &);
 
     /**
+     * Move constructor. Take over the native PSBLAS vector and descriptor of
+     * @p v, leaving @p v in the state of a default-constructed vector.
+     */
+    Vector(Vector &&v) noexcept;
+
+    /**
      * Construct a new parallel PSBLAS vector without ghost elements from an
      * IndexSet.
      */
@@ -357,6 +363,14 @@ namespace PSCToolkitWrappers
      */
     Vector &
     operator=(const Vector &v);
+
+    /**
+     * Move assignment operator. Release the native PSBLAS vector of this
+     * object, then take over the native PSBLAS vector and descriptor of @p v,
+     * leaving @p v in the state of a default-constructed vector.
+     */
+    Vector &
+    operator=(Vector &&v) noexcept;
 
     /**
      * Return the global size of the vector, i.e. the sum of the local sizes
