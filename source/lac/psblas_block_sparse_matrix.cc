@@ -30,13 +30,21 @@ namespace PSCToolkitWrappers
   BlockSparseMatrix::reinit(const unsigned int n_block_rows,
                             const unsigned int n_block_columns)
   {
+    // first delete previous content of the subobjects array
     clear();
-    sub_objects.reinit(n_block_rows, n_block_columns);
-    row_block_indices.reinit(n_block_rows, 0);
-    column_block_indices.reinit(n_block_columns, 0);
-    for (unsigned int row = 0; row < n_block_rows; ++row)
-      for (unsigned int column = 0; column < n_block_columns; ++column)
-        sub_objects[row][column] = new BlockType();
+
+    this->sub_objects.reinit(n_block_rows, n_block_columns);
+    this->row_block_indices.reinit(n_block_rows, 0);
+    this->column_block_indices.reinit(n_block_columns, 0);
+
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
+      for (unsigned int column = 0; column < this->n_block_cols(); ++column)
+        {
+          BlockType *p = new BlockType();
+
+          Assert(this->sub_objects[row][column] == nullptr, ExcInternalError());
+          this->sub_objects[row][column] = p;
+        }
   }
 
 
@@ -46,19 +54,24 @@ namespace PSCToolkitWrappers
                             const std::vector<IndexSet> &columns,
                             const MPI_Comm               communicator)
   {
+    // call the reinit method above, which clears the current matrix and
+    // allocates the sub-objects
     reinit(rows.size(), columns.size());
-    for (unsigned int row = 0; row < n_block_rows(); ++row)
-      for (unsigned int column = 0; column < n_block_cols(); ++column)
-        block(row, column).reinit(rows[row], columns[column], communicator);
+
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
+      for (unsigned int column = 0; column < this->n_block_cols(); ++column)
+        this->block(row, column)
+          .reinit(rows[row], columns[column], communicator);
 
     std::vector<size_type> row_sizes(rows.size());
     std::vector<size_type> column_sizes(columns.size());
+
     for (unsigned int row = 0; row < rows.size(); ++row)
       row_sizes[row] = rows[row].size();
     for (unsigned int column = 0; column < columns.size(); ++column)
       column_sizes[column] = columns[column].size();
-    row_block_indices.reinit(row_sizes);
-    column_block_indices.reinit(column_sizes);
+    this->row_block_indices.reinit(row_sizes);
+    this->column_block_indices.reinit(column_sizes);
   }
 
 
@@ -80,17 +93,25 @@ namespace PSCToolkitWrappers
   {
     AssertDimension(rows.size(), sparsity_pattern.n_block_rows());
     AssertDimension(columns.size(), sparsity_pattern.n_block_cols());
+
     reinit(rows.size(), columns.size());
-    for (unsigned int row = 0; row < n_block_rows(); ++row)
-      for (unsigned int column = 0; column < n_block_cols(); ++column)
-        block(row, column)
+
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
+      for (unsigned int column = 0; column < this->n_block_cols(); ++column)
+        this->block(row, column)
           .reinit(rows[row],
                   columns[column],
                   sparsity_pattern.block(row, column),
                   communicator);
 
-    row_block_indices    = sparsity_pattern.get_row_indices();
-    column_block_indices = sparsity_pattern.get_column_indices();
+    std::vector<size_type> row_sizes(rows.size());
+    std::vector<size_type> column_sizes(columns.size());
+    for (unsigned int row = 0; row < rows.size(); ++row)
+      row_sizes[row] = rows[row].size();
+    for (unsigned int column = 0; column < columns.size(); ++column)
+      column_sizes[column] = columns[column].size();
+    this->row_block_indices.reinit(row_sizes);
+    this->column_block_indices.reinit(column_sizes);
   }
 
 
@@ -108,8 +129,8 @@ namespace PSCToolkitWrappers
   void
   BlockSparseMatrix::compress()
   {
-    for (unsigned int row = 0; row < n_block_rows(); ++row)
-      for (unsigned int column = 0; column < n_block_cols(); ++column)
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
+      for (unsigned int column = 0; column < this->n_block_cols(); ++column)
         block(row, column).compress();
   }
 
@@ -127,9 +148,9 @@ namespace PSCToolkitWrappers
   BlockSparseMatrix::vmult(BlockVector &dst, const BlockVector &src) const
   {
     Assert(&dst != &src, ExcSourceEqualsDestination());
-    if (n_block_cols() == 0)
+    if (this->n_block_cols() == 0)
       {
-        AssertDimension(dst.n_blocks(), n_block_rows());
+        AssertDimension(dst.n_blocks(), this->n_block_rows());
         AssertDimension(src.n_blocks(), 0);
         dst = 0.;
       }
@@ -169,10 +190,10 @@ namespace PSCToolkitWrappers
   std::vector<IndexSet>
   BlockSparseMatrix::locally_owned_domain_indices() const
   {
-    Assert(n_block_cols() == 0 || n_block_rows() > 0,
+    Assert(this->n_block_cols() == 0 || this->n_block_rows() > 0,
            ExcMessage("Column ownership requires at least one block row."));
-    std::vector<IndexSet> owned(n_block_cols());
-    for (unsigned int column = 0; column < n_block_cols(); ++column)
+    std::vector<IndexSet> owned(this->n_block_cols());
+    for (unsigned int column = 0; column < this->n_block_cols(); ++column)
       owned[column] = block(0, column).locally_owned_domain_indices();
     return owned;
   }
@@ -182,10 +203,10 @@ namespace PSCToolkitWrappers
   std::vector<IndexSet>
   BlockSparseMatrix::locally_owned_range_indices() const
   {
-    Assert(n_block_rows() == 0 || n_block_cols() > 0,
+    Assert(this->n_block_rows() == 0 || this->n_block_cols() > 0,
            ExcMessage("Row ownership requires at least one block column."));
-    std::vector<IndexSet> owned(n_block_rows());
-    for (unsigned int row = 0; row < n_block_rows(); ++row)
+    std::vector<IndexSet> owned(this->n_block_rows());
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
       owned[row] = block(row, 0).locally_owned_range_indices();
     return owned;
   }
@@ -196,8 +217,8 @@ namespace PSCToolkitWrappers
   BlockSparseMatrix::n_nonzero_elements() const
   {
     std::uint64_t entries = 0;
-    for (unsigned int row = 0; row < n_block_rows(); ++row)
-      for (unsigned int column = 0; column < n_block_cols(); ++column)
+    for (unsigned int row = 0; row < this->n_block_rows(); ++row)
+      for (unsigned int column = 0; column < this->n_block_cols(); ++column)
         entries += block(row, column).n_nonzero_elements();
     return entries;
   }
@@ -207,7 +228,7 @@ namespace PSCToolkitWrappers
   MPI_Comm
   BlockSparseMatrix::get_mpi_communicator() const
   {
-    return n_block_rows() > 0 && n_block_cols() > 0 ?
+    return this->n_block_rows() > 0 && this->n_block_cols() > 0 ?
              block(0, 0).get_mpi_communicator() :
              MPI_COMM_SELF;
   }
