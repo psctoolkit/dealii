@@ -53,6 +53,11 @@ namespace PSCToolkitWrappers
     BlockVector() = default;
 
     /**
+     * Destructor. Blocks free their own resources.
+     */
+    ~BlockVector() override = default;
+
+    /**
      * Construct @p n_blocks empty blocks. Initialize the individual blocks
      * through block() and call collect_sizes(), or use reinit().
      */
@@ -77,17 +82,31 @@ namespace PSCToolkitWrappers
     BlockVector(const BlockVector &v);
 
     /**
+     * Move constructor. Creates a new vector by stealing the resources of @p v.
+     */
+    BlockVector(BlockVector &&v) noexcept;
+
+    /**
      * Assign @p value to all entries in all blocks.
      */
     BlockVector &
     operator=(const value_type value);
 
     /**
-     * Copy the entries of @p v. Resize the number of blocks if necessary.
-     * Assignment to each existing block follows Vector::operator=().
+     * Copy the entries of @p v. This vector must either have no blocks, in
+     * which case it takes over the block structure of @p v, or have the same
+     * number of blocks as @p v. Assignment to each block follows
+     * Vector::operator=().
      */
     BlockVector &
     operator=(const BlockVector &v);
+
+    /**
+     * Move the given vector. This operator replaces the present vector with
+     * @p v by efficiently swapping the internal data structures.
+     */
+    BlockVector &
+    operator=(BlockVector &&v) noexcept;
 
     /**
      * Replace the vector by @p n_blocks empty blocks.
@@ -126,7 +145,9 @@ namespace PSCToolkitWrappers
     clear();
 
     /**
-     * Return whether at least one block has ghost entries.
+     * Return whether the blocks have ghost entries. All blocks must agree on
+     * this, which is checked in debug mode. A vector without blocks has no
+     * ghost entries.
      */
     bool
     has_ghost_elements() const;
@@ -143,7 +164,21 @@ namespace PSCToolkitWrappers
      */
     void
     swap(BlockVector &v) noexcept;
+
+    /**
+     * Print the block vector  to a stream.
+     *
+     */
+    void
+    print(std::ostream      &out,
+          const unsigned int precision  = 3,
+          const bool         scientific = true,
+          const bool         across     = true);
   };
+
+
+
+  /*-------------------------- Inline functions ---------------------------*/
 
   /**
    * Exchange two PSBLAS block vectors.
@@ -153,6 +188,25 @@ namespace PSCToolkitWrappers
   {
     u.swap(v);
   }
+
+
+
+  inline bool
+  BlockVector::has_ghost_elements() const
+  {
+    if (this->n_blocks() == 0)
+      return false;
+
+    const bool ghosted = this->block(0).has_ghost_elements();
+    if constexpr (running_in_debug_mode())
+      {
+        for (unsigned int i = 0; i < this->n_blocks(); ++i)
+          Assert(this->block(i).has_ghost_elements() == ghosted,
+                 ExcInternalError());
+      }
+    return ghosted;
+  }
+
 } // namespace PSCToolkitWrappers
 
 /**

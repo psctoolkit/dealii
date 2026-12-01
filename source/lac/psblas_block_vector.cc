@@ -10,6 +10,7 @@
 //
 // -----------------------------------------------------------------------------
 
+
 #include <deal.II/lac/psblas_block_vector.h>
 
 #ifdef DEAL_II_WITH_PSBLAS
@@ -44,8 +45,22 @@ namespace PSCToolkitWrappers
 
   BlockVector::BlockVector(const BlockVector &v)
   {
-    reinit(v, true);
-    *this = v;
+    this->block_indices = v.block_indices;
+
+    this->components.resize(this->n_blocks());
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      this->components[i] = v.components[i];
+
+    this->collect_sizes();
+  }
+
+
+
+  BlockVector::BlockVector(BlockVector &&v) noexcept
+  {
+    // initialize a minimal, valid object and swap
+    reinit(0);
+    swap(v);
   }
 
 
@@ -65,20 +80,28 @@ namespace PSCToolkitWrappers
     if (this == &v)
       return *this;
 
-    if (n_blocks() != v.n_blocks())
-      reinit(v.n_blocks());
+    // we only allow assignment to vectors with the same number of blocks
+    // or to an empty BlockVector
+    Assert(this->n_blocks() == 0 || this->n_blocks() == v.n_blocks(),
+           ExcDimensionMismatch(this->n_blocks(), v.n_blocks()));
 
-    for (unsigned int i = 0; i < n_blocks(); ++i)
-      if (v.block(i).get_psblas_vector() == nullptr)
-        block(i).clear();
-      else
-        {
-          if (block(i).get_psblas_vector() == nullptr)
-            block(i).reinit(v.block(i), true);
-          block(i) = v.block(i);
-        }
+    if (this->n_blocks() != v.n_blocks())
+      this->block_indices = v.block_indices;
 
-    collect_sizes();
+    this->components.resize(this->n_blocks());
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      this->components[i] = v.components[i]; // copy assignment
+
+    this->collect_sizes();
+    return *this;
+  }
+
+
+
+  BlockVector &
+  BlockVector::operator=(BlockVector &&v) noexcept
+  {
+    swap(v);
     return *this;
   }
 
@@ -87,9 +110,11 @@ namespace PSCToolkitWrappers
   void
   BlockVector::reinit(const unsigned int n_blocks)
   {
-    std::vector<Vector> empty_blocks(n_blocks);
-    components.swap(empty_blocks);
-    block_indices.reinit(n_blocks, 0);
+    this->block_indices.reinit(n_blocks, 0);
+
+    this->components.resize(n_blocks);
+    for (auto &c : this->components)
+      c.clear();
   }
 
 
@@ -99,13 +124,18 @@ namespace PSCToolkitWrappers
                       const MPI_Comm               communicator,
                       const bool                   omit_zeroing_entries)
   {
-    if (n_blocks() != parallel_partitioning.size())
-      reinit(parallel_partitioning.size());
-    for (unsigned int i = 0; i < n_blocks(); ++i)
-      block(i).reinit(parallel_partitioning[i],
-                      communicator,
-                      omit_zeroing_entries);
-    collect_sizes();
+    // update the number of blocks
+    this->block_indices.reinit(parallel_partitioning.size(), 0);
+
+    // initialize each block
+    this->components.resize(this->n_blocks());
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      this->components[i].reinit(parallel_partitioning[i],
+                                 communicator,
+                                 omit_zeroing_entries);
+
+    // update block indices content
+    this->collect_sizes();
   }
 
 
@@ -116,11 +146,19 @@ namespace PSCToolkitWrappers
                       const MPI_Comm               communicator)
   {
     AssertDimension(parallel_partitioning.size(), ghost_indices.size());
-    if (n_blocks() != parallel_partitioning.size())
-      reinit(parallel_partitioning.size());
-    for (unsigned int i = 0; i < n_blocks(); ++i)
-      block(i).reinit(parallel_partitioning[i], ghost_indices[i], communicator);
-    collect_sizes();
+
+    // update the number of blocks
+    this->block_indices.reinit(parallel_partitioning.size(), 0);
+
+    // initialize each block
+    this->components.resize(this->n_blocks());
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      this->components[i].reinit(parallel_partitioning[i],
+                                 ghost_indices[i],
+                                 communicator);
+
+    // update block indices content
+    this->collect_sizes();
   }
 
 
@@ -128,14 +166,14 @@ namespace PSCToolkitWrappers
   void
   BlockVector::reinit(const BlockVector &v, const bool omit_zeroing_entries)
   {
-    if (n_blocks() != v.n_blocks())
-      reinit(v.n_blocks());
-    for (unsigned int i = 0; i < n_blocks(); ++i)
-      if (v.block(i).get_psblas_vector() == nullptr)
-        block(i).clear();
-      else
-        block(i).reinit(v.block(i), omit_zeroing_entries);
-    collect_sizes();
+    if (this->n_blocks() != v.n_blocks())
+      this->block_indices = v.get_block_indices();
+
+    this->components.resize(this->n_blocks());
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      this->components[i].reinit(v.components[i], omit_zeroing_entries);
+
+    this->collect_sizes();
   }
 
 
@@ -149,21 +187,11 @@ namespace PSCToolkitWrappers
 
 
   bool
-  BlockVector::has_ghost_elements() const
-  {
-    for (const auto &component : components)
-      if (component.has_ghost_elements())
-        return true;
-    return false;
-  }
-
-
-
-  bool
   BlockVector::in_local_range(const size_type index) const
   {
-    const auto local_index = block_indices.global_to_local(index);
-    return block(local_index.first).in_local_range(local_index.second);
+    const std::pair<size_type, size_type> local_index =
+      this->block_indices.global_to_local(index);
+    return this->block(local_index.first).in_local_range(local_index.second);
   }
 
 
@@ -171,9 +199,24 @@ namespace PSCToolkitWrappers
   void
   BlockVector::swap(BlockVector &v) noexcept
   {
-    components.swap(v.components);
-    block_indices.swap(v.block_indices);
+    this->components.swap(v.components);
+    this->block_indices.swap(v.block_indices);
   }
+
+
+  void
+  BlockVector::print(std::ostream      &out,
+                     const unsigned int precision,
+                     const bool         scientific,
+                     const bool         across)
+  {
+    (void)out;
+    (void)precision;
+    (void)scientific;
+    (void)across;
+    DEAL_II_NOT_IMPLEMENTED();
+  }
+
 } // namespace PSCToolkitWrappers
 
 DEAL_II_NAMESPACE_CLOSE
