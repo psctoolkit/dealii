@@ -56,10 +56,10 @@ namespace PSCToolkitWrappers
                     "ML_CYCLE",
                     additional_data.cycle_type);
     amg_c_dprecseti(psblas_preconditioner,
-                    "CYCLE_SWEEPS",
+                    "OUTER_SWEEPS",
                     additional_data.n_cycles);
     amg_c_dprecsetr(psblas_preconditioner,
-                    "AGGR_THRSH",
+                    "AGGR_THRESH",
                     additional_data.aggregation_threshold);
     amg_c_dprecsetc(psblas_preconditioner,
                     "PAR_AGGR_ALG",
@@ -94,6 +94,11 @@ namespace PSCToolkitWrappers
     amg_c_dprecsetc(psblas_preconditioner,
                     "COARSE_SOLVE",
                     additional_data.coarse_type);
+    // COARSE_SOLVE selects a default layout for its solver, so the requested
+    // layout has to be set afterwards.
+    amg_c_dprecsetc(psblas_preconditioner,
+                    "COARSE_MAT",
+                    additional_data.coarse_mat_type);
 
     // build AMG hierarchy
     err = amg_c_dhierarchy_build(matrix.psblas_sparse_matrix,
