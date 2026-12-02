@@ -93,6 +93,7 @@ test()
   // PSBLAS matrix and vectors
   PSCToolkitWrappers::SparseMatrix psblas_matrix;
   DynamicSparsityPattern           dsp_psblas(locally_relevant_dofs);
+  DoFTools::make_sparsity_pattern(dof_handler, dsp_psblas, constraints, false);
 
   SparsityTools::distribute_sparsity_pattern(dsp_psblas,
                                              locally_owned_dofs,
