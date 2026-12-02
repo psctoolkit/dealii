@@ -32,10 +32,15 @@ namespace PSCToolkitWrappers
    * This class implements an interface to the AMG4PSBLAS algebraic
    * multigrid preconditioner.
    *
-   * To precondition a block system, initialize individual instances with
-   * square diagonal blocks of a BlockSparseMatrix and apply them to the
-   * corresponding blocks of a BlockVector. The applications operate directly
-   * on the native PSBLAS vector handles.
+   * Its interface is analogous to other preconditioners in deal.II. When the
+   * `initialize` function is called, a preconditioner object is created based
+   * based on the provided matrix that we want the preconditioner to be based on
+   * and additional data.
+
+   * This class can be used as a  preconditioner for linear solvers. It also
+   * provides a `vmult()` function  that, when called, performs one multigrid
+   * cycle. By default, this is a V-cycle, but the AdditionalData class
+   * allows to also select a W-cycle.
    *
    * @note This class is only available if deal.II was configured with PSBLAS
    * and AMG4PSBLAS.
