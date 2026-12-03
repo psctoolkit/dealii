@@ -876,6 +876,9 @@ namespace PSCToolkitWrappers
   };
 
 
+
+  /* ----------------------------- Inline functions ---------------- */
+
   /**
    * Exchange the contents of two PSBLAS vectors by calling Vector::swap().
    *
@@ -886,10 +889,6 @@ namespace PSCToolkitWrappers
   {
     u.swap(v);
   }
-
-
-  /* ----------------------------- Inline functions ---------------- */
-
 
   inline PSCToolkitWrappers::Vector::value_type *
   PSCToolkitWrappers::Vector::begin()

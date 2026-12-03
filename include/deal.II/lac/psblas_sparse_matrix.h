@@ -102,7 +102,8 @@ namespace PSCToolkitWrappers
     ~SparseMatrix();
 
     /**
-     * Generate a matrix from a PSBLAS SparsityPattern.
+     * Generate a square matrix from a PSBLAS SparsityPattern, see
+     * reinit(const SparsityPattern &, const MPI_Comm).
      */
     SparseMatrix(const SparsityPattern &psblas_sparsity_pattern,
                  const MPI_Comm         communicator = MPI_COMM_WORLD);
@@ -119,10 +120,16 @@ namespace PSCToolkitWrappers
     operator=(const SparseMatrix &) = delete;
 
     /**
-     * Assignment of a scalar to all elements of the matrix is deleted.
+     * This operator assigns a scalar to a matrix. Since this does usually not
+     * make much sense (should we set all matrix entries to this value? Only
+     * the nonzero entries of the sparsity pattern?), this operation is only
+     * allowed if the actual value to be assigned is zero. This operator only
+     * exists to allow for the obvious notation <tt>matrix=0</tt>, which sets
+     * all elements of the matrix to zero, but keep the sparsity pattern
+     * previously used.
      */
     SparseMatrix &
-    operator=(const value_type d) = delete;
+    operator=(const value_type d);
 
     /**
      * Copy the contents of another SparseMatrix into this one.
@@ -142,8 +149,10 @@ namespace PSCToolkitWrappers
            const MPI_Comm  communicator = MPI_COMM_WORLD);
 
     /**
-     * Initialize using an IndexSet and a MPI communicator to describe the
-     * parallel partitioning of the matrix.
+     * Initialize a square matrix from a PSBLAS SparsityPattern, whose rows
+     * and columns are partitioned in the same way. For a rectangular matrix,
+     * use the reinit() function that takes two IndexSets and a
+     * DynamicSparsityPattern.
      */
     void
     reinit(const SparsityPattern &psblas_sparsity_pattern,
@@ -239,8 +248,9 @@ namespace PSCToolkitWrappers
     local_range() const;
 
     /**
-     * Return whether @p index is in the local range or not, see also
-     * local_range().
+     * Return whether @p index is a locally owned row, see also
+     * locally_owned_range_indices(). Unlike the pair returned by
+     * local_range(), this is exact for a noncontiguous partition.
      */
     bool
     in_local_range(const size_type index) const;
@@ -423,7 +433,6 @@ namespace PSCToolkitWrappers
     /**
      * Return the l1-norm of the matrix.
      *
-     * @note Currently not implemented.
      */
     value_type
     l1_norm() const;
@@ -431,7 +440,6 @@ namespace PSCToolkitWrappers
     /**
      * Return the linfty-norm of the matrix.
      *
-     * @note Currently not implemented.
      */
     value_type
     linfty_norm() const;
@@ -507,9 +515,14 @@ namespace PSCToolkitWrappers
     std::shared_ptr<internal::Context> owned_context;
 
     /**
-     * Row and column partitions for the two-partition interface.
+     * Locally owned rows and columns, set by every reinit() function.
      */
     IndexSet row_partition;
+
+    /**
+     * Locally owned columns, set by every reinit() function. With a
+     * single descriptor, this set is identical to the row partition.
+     */
     IndexSet column_partition;
 
     /**

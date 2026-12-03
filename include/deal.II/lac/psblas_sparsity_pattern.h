@@ -37,6 +37,13 @@ namespace PSCToolkitWrappers
    * state; calling compress() transitions it to the <em>Assembled</em>
    * state so that it can be passed to a SparseMatrix for allocation.
    *
+   * This class only describes square matrices whose rows and columns are
+   * partitioned in the same way, because it builds a single PSBLAS
+   * descriptor for both. For a rectangular matrix, or for different row and
+   * column partitions, use a DynamicSparsityPattern with
+   * SparseMatrix::reinit(const IndexSet &, const IndexSet &, const
+   * DynamicSparsityPattern &, const MPI_Comm) instead.
+   *
    * @ingroup PSCToolkitWrappers
    * @ingroup Sparsity
    */

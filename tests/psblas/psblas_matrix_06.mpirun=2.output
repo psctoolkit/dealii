@@ -1,0 +1,9 @@
+
+DEAL::square: l1 13.2500, linfty 13.5000, frobenius 17.4786
+DEAL::block(0,0): l1 1.87500, linfty 1.75000, frobenius 1.53603
+DEAL::block(0,1): l1 2.87500, linfty 2.25000, frobenius 2.78107
+DEAL::block(0,2): l1 8.75000, linfty 2.00000, frobenius 3.93303
+DEAL::block(1,0): l1 0.500000, linfty 0.500000, frobenius 0.500000
+DEAL::block(1,1): l1 0.750000, linfty 0.750000, frobenius 0.750000
+DEAL::block(1,2): l1 2.00000, linfty 2.00000, frobenius 2.00000
+DEAL::vector: linfty 8.00000, l1 36.0000

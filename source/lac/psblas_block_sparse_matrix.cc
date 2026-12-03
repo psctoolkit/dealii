@@ -144,49 +144,6 @@ namespace PSCToolkitWrappers
 
 
 
-  void
-  BlockSparseMatrix::vmult(BlockVector &dst, const BlockVector &src) const
-  {
-    Assert(&dst != &src, ExcSourceEqualsDestination());
-    if (this->n_block_cols() == 0)
-      {
-        AssertDimension(dst.n_blocks(), this->n_block_rows());
-        AssertDimension(src.n_blocks(), 0);
-        dst = 0.;
-      }
-    else
-      BaseClass::vmult_block_block(dst, src);
-  }
-
-
-
-  void
-  BlockSparseMatrix::vmult_add(BlockVector &dst, const BlockVector &src) const
-  {
-    Assert(&dst != &src, ExcSourceEqualsDestination());
-    BaseClass::vmult_add(dst, src);
-  }
-
-
-
-  void
-  BlockSparseMatrix::Tvmult(BlockVector &dst, const BlockVector &src) const
-  {
-    Assert(&dst != &src, ExcSourceEqualsDestination());
-    BaseClass::Tvmult_block_block(dst, src);
-  }
-
-
-
-  void
-  BlockSparseMatrix::Tvmult_add(BlockVector &dst, const BlockVector &src) const
-  {
-    Assert(&dst != &src, ExcSourceEqualsDestination());
-    BaseClass::Tvmult_add(dst, src);
-  }
-
-
-
   std::vector<IndexSet>
   BlockSparseMatrix::locally_owned_domain_indices() const
   {

@@ -526,7 +526,7 @@ namespace PSCToolkitWrappers
   {
     Assert(state == internal::State::Assembled,
            ExcInvalidStateAssembled(state));
-    return psb_c_dgenrmi(psblas_vector, psblas_descriptor.get());
+    return psb_c_dgeamax(psblas_vector, psblas_descriptor.get());
   }
 
 

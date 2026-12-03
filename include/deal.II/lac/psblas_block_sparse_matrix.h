@@ -79,6 +79,18 @@ namespace PSCToolkitWrappers
     operator=(const BlockSparseMatrix &) = delete;
 
     /**
+     * This operator assigns a scalar to a matrix. Since this does usually
+     * not make much sense (should we set all matrix entries to this value?
+     * Only the nonzero entries of the sparsity pattern?), this operation is
+     * only allowed if the actual value to be assigned is zero. This
+     * operator only exists to allow for the obvious notation
+     * <tt>matrix=0</tt>, which sets all elements of the matrix to zero, but
+     * keep the sparsity pattern previously used.
+     */
+    BlockSparseMatrix &
+    operator=(const value_type value);
+
+    /**
      * Replace the matrix by the specified number of uninitialized blocks.
      * Call collect_sizes() after initializing the individual blocks.
      */
@@ -195,6 +207,67 @@ namespace PSCToolkitWrappers
      */
     using BaseClass::collect_sizes;
   };
+
+
+  // ------------- inline and template functions -----------------
+
+
+  inline void
+  BlockSparseMatrix::vmult(BlockVector &dst, const BlockVector &src) const
+  {
+    Assert(&dst != &src, ExcSourceEqualsDestination());
+    if (this->n_block_cols() == 0)
+      {
+        AssertDimension(dst.n_blocks(), this->n_block_rows());
+        AssertDimension(src.n_blocks(), 0);
+        dst = 0.;
+      }
+    else
+      BaseClass::vmult_block_block(dst, src);
+  }
+
+
+
+  inline void
+  BlockSparseMatrix::vmult_add(BlockVector &dst, const BlockVector &src) const
+  {
+    Assert(&dst != &src, ExcSourceEqualsDestination());
+    BaseClass::vmult_add(dst, src);
+  }
+
+
+
+  inline void
+  BlockSparseMatrix::Tvmult(BlockVector &dst, const BlockVector &src) const
+  {
+    Assert(&dst != &src, ExcSourceEqualsDestination());
+    BaseClass::Tvmult_block_block(dst, src);
+  }
+
+
+
+  inline void
+  BlockSparseMatrix::Tvmult_add(BlockVector &dst, const BlockVector &src) const
+  {
+    Assert(&dst != &src, ExcSourceEqualsDestination());
+    BaseClass::Tvmult_add(dst, src);
+  }
+
+
+
+  inline BlockSparseMatrix &
+  BlockSparseMatrix::operator=(const value_type value)
+  {
+    Assert(value == 0, ExcScalarAssignmentOnlyForZeroValue());
+
+    for (size_type r = 0; r < this->n_block_rows(); ++r)
+      for (size_type c = 0; c < this->n_block_cols(); ++c)
+        if (this->sub_objects[r][c])
+          (*this->sub_objects[r][c]) = value;
+
+    return *this;
+  }
+
 } // namespace PSCToolkitWrappers
 
 DEAL_II_NAMESPACE_CLOSE

@@ -1,0 +1,5 @@
+
+DEAL::Contiguous rows, IndexSet: size OK, range OK, domain OK, in_local_range OK, trace OK
+DEAL::Contiguous rows, SparsityPattern: size OK, range OK, domain OK, in_local_range OK, trace OK
+DEAL::Noncontiguous rows, IndexSet: size OK, range OK, domain OK, in_local_range OK, trace OK
+DEAL::Noncontiguous rows, SparsityPattern: size OK, range OK, domain OK, in_local_range OK, trace OK

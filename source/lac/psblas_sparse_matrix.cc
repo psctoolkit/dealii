@@ -10,16 +10,16 @@
 //
 // -----------------------------------------------------------------------------
 
-#include "deal.II/base/exception_macros.h"
-#include "deal.II/base/exceptions.h"
-#include "deal.II/base/index_set.h"
-#include "deal.II/base/mpi.h"
-#include "deal.II/base/tensor.h"
-#include "deal.II/base/types.h"
+#include <deal.II/base/exception_macros.h>
+#include <deal.II/base/exceptions.h>
+#include <deal.II/base/index_set.h>
+#include <deal.II/base/mpi.h>
+#include <deal.II/base/tensor.h>
+#include <deal.II/base/types.h>
 
-#include "deal.II/lac/dynamic_sparsity_pattern.h"
-#include "deal.II/lac/exceptions.h"
-#include "deal.II/lac/psblas_common.h"
+#include <deal.II/lac/dynamic_sparsity_pattern.h>
+#include <deal.II/lac/exceptions.h>
+#include <deal.II/lac/psblas_common.h>
 #include <deal.II/lac/psblas_sparse_matrix.h>
 
 #include <boost/serialization/utility.hpp>
@@ -27,7 +27,9 @@
 #include <psb_types.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <map>
 #include <utility>
 
 #ifdef DEAL_II_WITH_PSBLAS
@@ -110,6 +112,9 @@ namespace PSCToolkitWrappers
     clear();
     communicator   = comm;
     psblas_context = InitFinalize::get_psblas_context();
+    // With a single descriptor, the columns are split like the rows.
+    row_partition    = index_set;
+    column_partition = index_set;
 
     // Create a new PSBLAS descriptor
     psblas_descriptor.reset(psb_c_new_descriptor(),
@@ -157,6 +162,12 @@ namespace PSCToolkitWrappers
     Assert(psblas_sparsity_pattern.psblas_descriptor.get() != nullptr,
            ExcMessage("The given SparsityPattern is not valid."));
 
+    Assert(psblas_sparsity_pattern.n_rows() == psblas_sparsity_pattern.n_cols(),
+           ExcMessage(
+             "A PSCToolkitWrappers::SparsityPattern only describes square "
+             "matrices. For a rectangular matrix, call the reinit() function "
+             "that takes two IndexSets and a DynamicSparsityPattern."));
+
     Assert(communicator != MPI_COMM_NULL,
            ExcMessage("MPI_COMM_NULL passed to SparseMatrix::reinit()."));
 
@@ -165,6 +176,24 @@ namespace PSCToolkitWrappers
     psblas_context     = InitFinalize::get_psblas_context();
 
     psblas_descriptor = psblas_sparsity_pattern.psblas_descriptor;
+
+    // The sparsity pattern stores only its descriptor, so ask the descriptor
+    // which rows this process owns. With a single descriptor, the columns are
+    // split like the rows.
+    row_partition = IndexSet(m());
+    if (local_size() != 0)
+      {
+        std::vector<psb_c_l_t> owned_rows(local_size());
+        const int err = psb_c_cd_get_global_indices(owned_rows.data(),
+                                                    owned_rows.size(),
+                                                    true,
+                                                    psblas_descriptor.get());
+        Assert(err == 0,
+               ExcCallingPSBLASFunction(err, "psb_c_cd_get_global_indices"));
+        row_partition.add_indices(owned_rows.begin(), owned_rows.end());
+      }
+    row_partition.compress();
+    column_partition = row_partition;
 
     // Create a new PSBLAS sparse matrix
     psblas_sparse_matrix = psb_c_new_dspmat();
@@ -198,7 +227,9 @@ namespace PSCToolkitWrappers
     clear();
     this->communicator = communicator;
     psblas_context     = InitFinalize::get_psblas_context();
-
+    // With a single descriptor, the columns are split like the rows.
+    row_partition    = local_rows;
+    column_partition = local_rows;
 
     if constexpr (running_in_debug_mode())
       {
@@ -406,22 +437,7 @@ namespace PSCToolkitWrappers
   IndexSet
   SparseMatrix::locally_owned_range_indices() const
   {
-    if (psblas_column_descriptor != nullptr)
-      return row_partition;
-    IndexSet indices(m());
-    if (local_size() != 0)
-      {
-        std::vector<psb_c_l_t> native_indices(local_size());
-        const int err = psb_c_cd_get_global_indices(native_indices.data(),
-                                                    native_indices.size(),
-                                                    true,
-                                                    psblas_descriptor.get());
-        Assert(err == 0,
-               ExcCallingPSBLASFunction(err, "psb_c_cd_get_global_indices"));
-        indices.add_indices(native_indices.begin(), native_indices.end());
-      }
-    indices.compress();
-    return indices;
+    return row_partition;
   }
 
 
@@ -429,8 +445,7 @@ namespace PSCToolkitWrappers
   IndexSet
   SparseMatrix::locally_owned_domain_indices() const
   {
-    return psblas_column_descriptor != nullptr ? column_partition :
-                                                 locally_owned_range_indices();
+    return column_partition;
   }
 
 
@@ -656,10 +671,7 @@ namespace PSCToolkitWrappers
   bool
   SparseMatrix::in_local_range(const size_type index) const
   {
-    if (psblas_column_descriptor != nullptr)
-      return row_partition.is_element(index);
-    std::pair<size_type, size_type> local_range = this->local_range();
-    return index >= local_range.first && index < local_range.second;
+    return row_partition.is_element(index);
   }
 
 
@@ -677,11 +689,7 @@ namespace PSCToolkitWrappers
   SparseMatrix::size_type
   SparseMatrix::n() const
   {
-    if (psblas_column_descriptor != nullptr)
-      return column_partition.size();
-    return psblas_descriptor == nullptr ?
-             0 :
-             psb_c_cd_get_global_cols(psblas_descriptor.get());
+    return column_partition.size();
   }
 
 
@@ -788,6 +796,28 @@ namespace PSCToolkitWrappers
     if (psblas_column_descriptor == nullptr)
       Assert(m() == n(), ExcNotQuadratic());
     return el(i, j);
+  }
+
+  SparseMatrix &
+  SparseMatrix::operator=(const value_type d)
+  {
+    Assert(d == 0, ExcScalarAssignmentOnlyForZeroValue());
+    // As for PETSc matrices, entries that were added or set must have been
+    // compressed first.
+    Assert(pending_entries.empty(),
+           ExcMessage("Call compress() before setting the matrix to zero."));
+
+    // PSBLAS has no function that only zeroes a matrix. Scaling by zero sets
+    // every stored value to zero, but keeps the sparsity pattern and the state
+    // of the matrix, like MatZeroEntries() does for PETSc matrices.
+    if (psblas_sparse_matrix != nullptr)
+      {
+        const int err =
+          psb_c_dspscal(0., psblas_sparse_matrix, psblas_descriptor.get());
+        Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspscal"));
+      }
+
+    return *this;
   }
 
 
@@ -1153,7 +1183,51 @@ namespace PSCToolkitWrappers
   SparseMatrix::value_type
   SparseMatrix::l1_norm() const
   {
-    DEAL_II_NOT_IMPLEMENTED();
+    Assert(state == internal::State::Assembled,
+           ExcMessage("Call compress() before computing the norm."));
+
+    // PSBLAS has no l1 norm for sparse matrices, so compute the largest
+    // column sum of absolute values here. Each process adds the absolute values
+    // of the entries it stores to a vector distributed like the columns of the
+    // matrix, and compress() sums the contributions of all processes to each
+    // column.
+    psb_c_i_t count = 0;
+    int       err   = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               0,
+                               &count,
+                               nullptr,
+                               nullptr,
+                               nullptr);
+    Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+    std::vector<psb_c_l_t> rows(count), columns(count);
+    std::vector<psb_c_d_t> values(count);
+    if (count > 0)
+      {
+        err = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               count,
+                               &count,
+                               rows.data(),
+                               columns.data(),
+                               values.data());
+        Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+      }
+
+    std::vector<size_type>  column_indices(count);
+    std::vector<value_type> absolute_values(count);
+    for (psb_c_i_t k = 0; k < count; ++k)
+      {
+        column_indices[k]  = static_cast<size_type>(columns[k]);
+        absolute_values[k] = std::abs(values[k]);
+      }
+
+    Vector column_sums(locally_owned_domain_indices(), communicator);
+    column_sums.add(column_indices, absolute_values);
+    column_sums.compress(VectorOperation::add);
+    return column_sums.linfty_norm();
   }
 
 
@@ -1161,7 +1235,49 @@ namespace PSCToolkitWrappers
   SparseMatrix::value_type
   SparseMatrix::linfty_norm() const
   {
-    DEAL_II_NOT_IMPLEMENTED();
+    Assert(state == internal::State::Assembled,
+           ExcMessage("Call compress() before computing the norm."));
+
+    // Compute the largest row sum of absolute values. After compress(), each
+    // process stores the entries of the rows it owns, so it can sum its rows
+    // without communication, and only the maximum has to be taken over all
+    // processes.
+    psb_c_i_t count = 0;
+    int       err   = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               0,
+                               &count,
+                               nullptr,
+                               nullptr,
+                               nullptr);
+    Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+    std::vector<psb_c_l_t> rows(count), columns(count);
+    std::vector<psb_c_d_t> values(count);
+    if (count > 0)
+      {
+        err = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               count,
+                               &count,
+                               rows.data(),
+                               columns.data(),
+                               values.data());
+        Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+      }
+
+    std::map<psb_c_l_t, value_type> row_sums;
+    for (psb_c_i_t k = 0; k < count; ++k)
+      row_sums[rows[k]] += std::abs(values[k]);
+
+    // on each rank, compute the maximum row sum
+    value_type local_max = 0.;
+    for (const auto &[row, row_sum] : row_sums)
+      local_max = std::max(local_max, row_sum);
+
+    // take the maximum over all processes to get the global infinity norm
+    return Utilities::MPI::max(local_max, communicator);
   }
 
 
@@ -1169,7 +1285,42 @@ namespace PSCToolkitWrappers
   SparseMatrix::value_type
   SparseMatrix::frobenius_norm() const
   {
-    DEAL_II_NOT_IMPLEMENTED();
+    Assert(state == internal::State::Assembled,
+           ExcMessage("Call compress() before computing the norm."));
+
+    // PSBLAS has no Frobenius norm for sparse matrices. After compress(), each
+    // process stores the entries of the rows it owns, so the sum of the squares
+    // of the locally stored entries over all processes is the square of the
+    // norm.
+    psb_c_i_t count = 0;
+    int       err   = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               0,
+                               &count,
+                               nullptr,
+                               nullptr,
+                               nullptr);
+    Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+    std::vector<psb_c_l_t> rows(count), columns(count);
+    std::vector<psb_c_d_t> values(count);
+    if (count > 0)
+      {
+        err = psb_c_dspget_coo(psblas_sparse_matrix,
+                               psblas_descriptor.get(),
+                               get_psblas_column_descriptor(),
+                               count,
+                               &count,
+                               rows.data(),
+                               columns.data(),
+                               values.data());
+        Assert(err == 0, ExcCallingPSBLASFunction(err, "psb_c_dspget_coo"));
+      }
+
+    value_type local_sum_of_squares = 0.;
+    for (const psb_c_d_t value : values)
+      local_sum_of_squares += value * value;
+    return std::sqrt(Utilities::MPI::sum(local_sum_of_squares, communicator));
   }
 
 
@@ -1179,17 +1330,8 @@ namespace PSCToolkitWrappers
   {
     Assert(m() == n(), ExcNotQuadratic());
     value_type local_diagonal_sum = 0;
-    if (psblas_column_descriptor != nullptr)
-      for (const auto row : row_partition)
-        local_diagonal_sum += diag_element(row);
-    else
-      {
-        const auto local_indices = local_range();
-        for (types::global_dof_index idx = local_indices.first;
-             idx < local_indices.second;
-             ++idx)
-          local_diagonal_sum += diag_element(idx);
-      }
+    for (const auto row : row_partition)
+      local_diagonal_sum += diag_element(row);
 
     return Utilities::MPI::sum(local_diagonal_sum, communicator);
   }
