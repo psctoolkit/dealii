@@ -1,2 +1,54 @@
 
-DEAL::OK
+DEAL:0::across=false
+Component 0
+[Proc 0 0-0,3-3]
+1.000
+4.000
+
+Component 1
+[Proc 0 0-0,2-2]
+7.000
+9.000
+
+DEAL:0::across=true
+C0:[Proc0 0-0,3-3] 1.000 4.000 
+C1:[Proc0 0-0,2-2] 7.000 9.000 
+DEAL:0::ghosted
+C0:[Proc0 0-0,3-3] 1.000 4.000 
+C1:[Proc0 0-0,2-2] 7.000 9.000 
+DEAL:0::OK
+
+DEAL:1::across=false
+Component 0
+[Proc 1 1-1,4-4]
+2.000
+5.000
+
+Component 1
+[Proc 1 1-1]
+8.000
+
+DEAL:1::across=true
+C0:[Proc1 1-1,4-4] 2.000 5.000 
+C1:[Proc1 1-1] 8.000 
+DEAL:1::ghosted
+C0:[Proc1 1-1,4-4] 2.000 5.000 
+C1:[Proc1 1-1] 8.000 
+
+
+DEAL:2::across=false
+Component 0
+[Proc 2 2-2,5-5]
+3.000
+6.000
+
+Component 1
+[Proc 2 ]
+
+DEAL:2::across=true
+C0:[Proc2 2-2,5-5] 3.000 6.000 
+C1:[Proc2 ] 
+DEAL:2::ghosted
+C0:[Proc2 2-2,5-5] 3.000 6.000 
+C1:[Proc2 ] 
+

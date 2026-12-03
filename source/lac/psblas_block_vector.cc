@@ -208,13 +208,16 @@ namespace PSCToolkitWrappers
   BlockVector::print(std::ostream      &out,
                      const unsigned int precision,
                      const bool         scientific,
-                     const bool         across)
+                     const bool         across) const
   {
-    (void)out;
-    (void)precision;
-    (void)scientific;
-    (void)across;
-    DEAL_II_NOT_IMPLEMENTED();
+    for (unsigned int i = 0; i < this->n_blocks(); ++i)
+      {
+        if (across)
+          out << 'C' << i << ':';
+        else
+          out << "Component " << i << std::endl;
+        this->components[i].print(out, precision, scientific, across);
+      }
   }
 
 } // namespace PSCToolkitWrappers

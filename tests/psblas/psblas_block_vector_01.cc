@@ -15,13 +15,15 @@
 #include "../tests.h"
 
 // Native block-vector algebra, noncontiguous ownership, empty local blocks,
-// ghost values, and construction from individually initialized scalar blocks.
+// ghost values, construction from individually initialized scalar blocks, and
+// print().
 
 int
 main(int argc, char **argv)
 {
   Utilities::MPI::MPI_InitFinalize mpi_initialization(argc, argv, 1);
-  mpi_initlog();
+  MPILogInitAll                    log;
+
   const MPI_Comm     comm        = MPI_COMM_WORLD;
   const unsigned int rank        = Utilities::MPI::this_mpi_process(comm);
   const unsigned int n_processes = Utilities::MPI::n_mpi_processes(comm);
@@ -39,6 +41,13 @@ main(int argc, char **argv)
   for (const auto i : v.locally_owned_elements())
     v(i) = i + 1.;
   v.compress(VectorOperation::insert);
+
+  // print() writes the locally owned entries of each block, also when they are
+  // noncontiguous or when a process owns none of them.
+  deallog << "across=false" << std::endl;
+  v.print(deallog.get_file_stream(), 3, false, false);
+  deallog << "across=true" << std::endl;
+  v.print(deallog.get_file_stream(), 3, false, true);
 
   const double n            = v.size();
   const double squared_norm = n * (n + 1.) * (2. * n + 1.) / 6.;
@@ -76,6 +85,9 @@ main(int argc, char **argv)
   PSCToolkitWrappers::BlockVector ghosted(owned, ghosts, comm);
   ghosted = v;
   ghosted.update_ghost_values();
+  // Ghost entries are not printed.
+  deallog << "ghosted" << std::endl;
+  ghosted.print(deallog.get_file_stream(), 3, false, true);
   const auto &read_ghosted = ghosted;
   for (types::global_dof_index i = 0; i < v.size(); ++i)
     AssertThrow(std::abs(read_ghosted(i) - (i + 1.)) < 1.e-12,

@@ -173,7 +173,7 @@ namespace PSCToolkitWrappers
     print(std::ostream      &out,
           const unsigned int precision  = 3,
           const bool         scientific = true,
-          const bool         across     = true);
+          const bool         across     = true) const;
   };
 
 

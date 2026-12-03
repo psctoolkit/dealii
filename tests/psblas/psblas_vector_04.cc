@@ -161,5 +161,32 @@ main(int argc, char **argv)
   for (const types::global_dof_index idx : locally_owned_dofs)
     AssertThrow(z[idx] == v[idx], ExcMessage("Add vector failed."));
 
+  // Test print(), as in tests/petsc/vector_print.cc: the precision passed to
+  // print() is used for the entries, and the stream gets its previous
+  // precision back afterwards.
+  PSCToolkitWrappers::Vector printed(locally_owned_dofs, mpi_communicator);
+  for (const types::global_dof_index idx : locally_owned_dofs)
+    printed(idx) += idx * 1.2345678901234567;
+  printed.compress(VectorOperation::add);
+
+  deallog << numbers::PI << std::endl;
+  deallog << "across=false" << std::endl;
+  printed.print(deallog.get_file_stream(), 10, true, false);
+  deallog << "across=true" << std::endl;
+  printed.print(deallog.get_file_stream(), 10, true, true);
+  deallog << numbers::PI << std::endl;
+
+  // The locally owned elements of a PSBLAS vector need not be contiguous:
+  // process p owns [2p, 2p+2) and [4+2p, 6+2p).
+  IndexSet strided_dofs(8);
+  strided_dofs.add_range(2 * id, 2 * id + 2);
+  strided_dofs.add_range(4 + 2 * id, 6 + 2 * id);
+  PSCToolkitWrappers::Vector strided(strided_dofs, mpi_communicator);
+  for (const types::global_dof_index idx : strided_dofs)
+    strided(idx) += idx;
+  strided.compress(VectorOperation::add);
+  deallog << "noncontiguous" << std::endl;
+  strided.print(deallog.get_file_stream(), 3, false, true);
+
   return 0;
 }

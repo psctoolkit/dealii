@@ -785,6 +785,24 @@ namespace PSCToolkitWrappers
     in_local_range(const size_type index) const;
 
     /**
+     * Print to a stream. @p precision denotes the desired precision with
+     * which values shall be printed, @p scientific whether scientific
+     * notation shall be used. If @p across is @p true then the vector is
+     * printed in a line, while if @p false then the elements are printed on a
+     * separate line each.
+     *
+     * Each process prints its locally owned elements in turn, after a header
+     * that lists the ranges of global indices it owns. Ghost elements are not
+     * printed.
+     *
+     */
+    void
+    print(std::ostream      &out,
+          const unsigned int precision  = 3,
+          const bool         scientific = true,
+          const bool         across     = true) const;
+
+    /**
      * Estimate for the memory consumption (not implemented for this class).
      */
     std::size_t

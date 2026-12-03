@@ -1000,6 +1000,72 @@ namespace PSCToolkitWrappers
   }
 
 
+  void
+  Vector::print(std::ostream      &out,
+                const unsigned int precision,
+                const bool         scientific,
+                const bool         across) const
+  {
+    AssertThrow(out.fail() == false, ExcIO());
+    Assert(state != internal::State::Default, ExcInvalidState(state));
+
+    // save the state of out stream
+    const std::ios::fmtflags old_flags     = out.flags();
+    const unsigned int       old_precision = out.precision(precision);
+
+    if (scientific)
+      out.setf(std::ios::scientific, std::ios::floatfield);
+    else
+      out.setf(std::ios::fixed, std::ios::floatfield);
+
+    // Let each process print its locally owned elements in turn.
+    const unsigned int this_process =
+      Utilities::MPI::this_mpi_process(communicator);
+    for (unsigned int process = 0;
+         process < Utilities::MPI::n_mpi_processes(communicator);
+         ++process)
+      {
+        const int mpi_ierr = MPI_Barrier(communicator);
+        AssertThrowMPI(mpi_ierr);
+
+        if (process == this_process)
+          {
+            out << (across ? "[Proc" : "[Proc ") << process << ' ';
+            for (auto interval = owned_elements.begin_intervals();
+                 interval != owned_elements.end_intervals();
+                 ++interval)
+              {
+                if (interval != owned_elements.begin_intervals())
+                  out << ',';
+                out << *interval->begin() << '-' << interval->last();
+              }
+            out << ']';
+
+            if (across)
+              {
+                out << ' ';
+                for (const value_type *entry = begin(); entry != end(); ++entry)
+                  out << *entry << ' ';
+              }
+            else
+              {
+                out << std::endl;
+                for (const value_type *entry = begin(); entry != end(); ++entry)
+                  out << *entry << std::endl;
+              }
+            out << std::endl;
+          }
+      }
+
+    // reset output format
+    out.flags(old_flags);
+    out.precision(old_precision);
+
+    AssertThrow(out.fail() == false, ExcIO());
+  }
+
+
+
   std::size_t
   Vector::memory_consumption() const
   {
